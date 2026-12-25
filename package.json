@@ -1,0 +1,142 @@
+{
+  "name": "darrow",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Record a Node.js run and investigate what happened: calls, branches, async work, database and HTTP operations, and where errors started. Local-first.",
+  "engines": {
+    "node": ">=22.15",
+    "vscode": "^1.100.0"
+  },
+  "scripts": {
+    "build": "tsc -p . && tsc -p tsconfig.webview.json",
+    "prepare": "tsc -p . && tsc -p tsconfig.webview.json",
+    "test": "npm run build && node --test dist/test/*.test.js",
+    "check": "npm run build && node scripts/check.js",
+    "package": "vsce package -o darrow.vsix",
+    "vscode:prepublish": "npm run build && node scripts/guard.js",
+    "setup": "node scripts/setup.js"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/vscode": "^1.100.0",
+    "@vscode/vsce": "4.1.1",
+    "axios": "^1.23.0",
+    "bcrypt": "^6.0.0",
+    "bcryptjs": "^3.0.3",
+    "cloudinary": "^2.12.1",
+    "express": "^5.3.0",
+    "ioredis": "^5.11.1",
+    "joi": "^18.3.2",
+    "jsonwebtoken": "^9.0.3",
+    "mongoose": "^9.13.6",
+    "redis": "^5.12.5",
+    "typescript": "^5.9.3",
+    "zod": "^4.6.7"
+  },
+  "dependencies": {
+    "@jridgewell/remapping": "^2.3.5",
+    "acorn": "^8.19.2"
+  },
+  "bin": {
+    "darrow": "dist/src/cli/main.js"
+  },
+  "displayName": "Darrow",
+  "publisher": "thetubelight",
+  "license": "MIT",
+  "categories": [
+    "Debuggers",
+    "Testing"
+  ],
+  "main": "./dist/src/extension/extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Recordings can be read; recording runs your program and needs a trusted workspace."
+    },
+    "virtualWorkspaces": false
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "darrow.open",
+        "title": "Open",
+        "category": "Darrow"
+      },
+      {
+        "command": "darrow.record",
+        "title": "Record Program",
+        "category": "Darrow",
+        "icon": "$(record)"
+      },
+      {
+        "command": "darrow.stop",
+        "title": "Stop Recording",
+        "category": "Darrow",
+        "icon": "$(debug-stop)"
+      }
+    ],
+    "taskDefinitions": [
+      {
+        "type": "darrow"
+      }
+    ],
+    "configuration": {
+      "title": "Darrow",
+      "properties": {
+        "darrow.script": {
+          "type": "string",
+          "default": "",
+          "scope": "resource",
+          "description": "The script that starts your program, relative to the workspace folder. Leave empty to be asked."
+        },
+        "darrow.args": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "scope": "resource",
+          "description": "Arguments passed to your program."
+        },
+        "darrow.nodePath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "The Node.js program to run your script with (22.15 or newer). Empty uses \"node\"."
+        }
+      }
+    }
+  },
+  "author": {
+    "name": "Rudr Sharma"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/thetubelight/darrow.git"
+  },
+  "homepage": "https://github.com/thetubelight/darrow#readme",
+  "bugs": {
+    "url": "https://github.com/thetubelight/darrow/issues"
+  },
+  "icon": "media/icon.png",
+  "pricing": "Free",
+  "galleryBanner": {
+    "color": "#14181f",
+    "theme": "dark"
+  },
+  "keywords": [
+    "node",
+    "nodejs",
+    "javascript",
+    "debugging",
+    "tracing",
+    "async",
+    "express",
+    "mongodb",
+    "redis",
+    "backend"
+  ]
+}

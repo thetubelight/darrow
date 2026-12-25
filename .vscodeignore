@@ -1,0 +1,10 @@
+**
+!package.json
+!README.md
+!media/**
+!dist/src/**
+!dist/web/**
+!node_modules/**
+!LICENSE
+!CHANGELOG.md
+!SECURITY.md

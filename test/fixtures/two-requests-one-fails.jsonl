@@ -1,0 +1,20 @@
+{"darrowTrace":true,"schemaVersion":1,"traceId":"two-requests-one-fails","segment":1}
+{"kind":"run.start","exec":0,"data":{"entry":"src/server.js","nodeVersion":"v24.12.0","darrowVersion":"0.1.0","platform":"win32","profile":"default","wallTimeMs":1798000000000,"notRecorded":["worker threads"]},"seq":1,"t":"1000"}
+{"kind":"run.source","exec":0,"data":{"source":{"sourceId":1,"displayPath":"src/orders.js"},"sites":[{"siteId":1,"sourceId":1,"kind":"function","line":3,"column":1,"name":"getOrder","isAsync":true},{"siteId":2,"sourceId":1,"kind":"await","line":4,"column":17,"name":"order"},{"siteId":3,"sourceId":1,"kind":"branch","line":5,"column":3},{"siteId":4,"sourceId":1,"kind":"throw","line":5,"column":16}]},"seq":2,"t":"2000"}
+{"kind":"execution.start","exec":1,"data":{"trigger":"http_request","label":"GET /orders/7"},"seq":3,"t":"3000"}
+{"kind":"execution.start","exec":2,"data":{"trigger":"http_request","label":"GET /orders/99"},"seq":4,"t":"4000"}
+{"exec":1,"inv":1,"kind":"function.enter","site":1,"data":{"parent":null,"args":[["id",{"status":"captured","type":"number","scalar":7}]]},"seq":5,"t":"5000"}
+{"exec":2,"inv":2,"kind":"function.enter","site":1,"data":{"parent":null,"args":[["id",{"status":"captured","type":"number","scalar":99}]]},"seq":6,"t":"6000"}
+{"exec":1,"inv":1,"kind":"async.suspend","site":2,"data":{"awaiting":"promise"},"seq":7,"t":"7000"}
+{"exec":2,"inv":2,"kind":"async.suspend","site":2,"data":{"awaiting":"promise"},"seq":8,"t":"8000"}
+{"exec":1,"inv":1,"kind":"async.resume","site":2,"data":{"outcome":"fulfilled","value":{"status":"captured","type":"object","entries":[["id",{"status":"captured","type":"number","scalar":7}],["paymentToken",{"status":"redacted"}]]}},"seq":9,"t":"9000"}
+{"exec":2,"inv":2,"kind":"async.resume","site":2,"data":{"outcome":"fulfilled","value":{"status":"captured","type":"undefined"}},"seq":10,"t":"10000"}
+{"exec":1,"inv":1,"kind":"control.branch","site":3,"data":{"taken":false},"seq":11,"t":"11000"}
+{"exec":2,"inv":2,"kind":"control.branch","site":3,"data":{"taken":true},"seq":12,"t":"12000"}
+{"exec":1,"inv":1,"kind":"function.exit","data":{"outcome":"return","value":{"status":"captured","type":"number","scalar":7}},"seq":13,"t":"13000"}
+{"exec":2,"inv":2,"kind":"exception.throw","site":4,"data":{"errorId":2,"observedAs":"throw_statement","value":{"status":"captured","type":"error","className":"Error","entries":[["message",{"status":"captured","type":"string","scalar":"order not found"}]]}},"seq":14,"t":"14000"}
+{"kind":"execution.end","exec":1,"data":{"failed":false,"httpStatus":200},"seq":15,"t":"15000"}
+{"exec":2,"inv":2,"kind":"exception.propagate","data":{"errorId":2},"seq":16,"t":"16000"}
+{"exec":2,"inv":2,"kind":"function.exit","data":{"outcome":"throw","errorId":2},"seq":17,"t":"17000"}
+{"kind":"execution.end","exec":2,"data":{"failed":true,"httpStatus":404},"seq":18,"t":"18000"}
+{"kind":"run.end","exec":0,"data":{"status":"completed","exitCode":0,"signal":null},"seq":19,"t":"19000"}

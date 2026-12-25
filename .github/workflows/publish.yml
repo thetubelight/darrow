@@ -1,0 +1,23 @@
+# Publishes to the VS Code Marketplace when a tag such as v0.1.1 is pushed.
+# Needs a Trusted Publishing policy on the publisher page naming this file (publish.yml). No token is stored.
+name: Publish
+on:
+  push:
+    tags: ['v*']
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Tag must match package.json version
+        run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
+      - run: npm test
+      - run: npx --no-install vsce publish --oidc
