@@ -54,6 +54,7 @@ A secret under a name that neither list matches **is saved**, so treat recording
 - Recording slows the program: an Express test server took about 35–50% longer per request, and CPU-heavy tight
   loops can be more than 100 times slower. Use it to investigate, not to run in production.
 - Recording needs a trusted workspace; virtual workspaces are not supported.
+- Tested on Windows and Linux. macOS has not been verified yet.
 
 ## Try it on a project with planted bugs
 
