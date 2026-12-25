@@ -52,7 +52,9 @@ function start(traceDir: string, id: string, rootGiven: string): void {
       if (known !== undefined) return known === null ? result : { ...result, source: known };
       try {
         const file = fileURLToPath(url);
-        const relative = path.relative(root, file);
+        // Compare like with like: on Windows, Node's path can use short names (RUNNER~1) that the root does not.
+        const real = fs.realpathSync.native(file);
+        const relative = path.relative(root, real);
         // Dependencies are not recorded; a few are observed at their public operations.
         if (file.split(path.sep).includes('node_modules')) {
           const wrapped = wrapLibrary(file, () => Buffer.from((result.source ?? fs.readFileSync(file)) as Uint8Array | string).toString('utf8'));

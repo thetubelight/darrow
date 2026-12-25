@@ -2,6 +2,7 @@
 // Two rules hold everywhere: never throw into the application, and never state what was not observed.
 import http from 'node:http';
 import path from 'node:path';
+import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import https from 'node:https';
 import diagnostics from 'node:diagnostics_channel';
@@ -161,7 +162,8 @@ export function createRecorder(options: RecorderOptions) {
         const found = /^\s+at (?:async )?(?:.*? \()?(.+):(\d+):(\d+)\)?$/.exec(frame);
         if (!found) continue;
         const file = found[1]!.startsWith('file:') ? fileURLToPath(found[1]!) : found[1]!;
-        const sourceId = sourceFiles.get(file);
+        // The stack may spell the path differently from the project root (see register.ts).
+        const sourceId = sourceFiles.get(file) ?? (path.isAbsolute(file) ? sourceFiles.get(fs.realpathSync.native(file)) : undefined);
         if (sourceId !== undefined) return { sourceId, line: Number(found[2]), column: Number(found[3]) };
       }
     } catch { /* an unusual stack; the line is simply not known */ }
