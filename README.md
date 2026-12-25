@@ -6,6 +6,16 @@ where an error started.
 
 Everything stays on your computer. No account, no telemetry, no uploads.
 
+![Code with recorded values and decisions](docs/images/code-view.png)
+
+### Follow an error to where it started
+
+![An error traced through the functions of a request](docs/images/error-trace.png)
+
+### See each request's path and timing
+
+![Request path and timeline](docs/images/request-overview.png)
+
 ## Quick start
 
 1. Open your project folder in VS Code.
