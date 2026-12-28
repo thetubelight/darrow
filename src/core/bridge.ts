@@ -80,6 +80,8 @@ export interface ErrorView {
   readonly origin?: PlaceRow & { readonly words: string };
   readonly passedThrough: readonly PlaceRow[];
   readonly caught: readonly PlaceRow[];
+  /** The web framework's error handler that received it. */
+  readonly handler?: PlaceRow;
   readonly unhandled: boolean;
 }
 export interface CallDetail {
@@ -132,8 +134,31 @@ export interface ExecutionView {
   readonly timeline: { readonly rows: readonly TimelineRow[]; readonly total: string; readonly cut: boolean };
 }
 
+/** One step of the plain-language story of a run. */
+export interface StoryStep {
+  readonly title: string;
+  readonly text: string;
+  readonly tone: Tone;
+  readonly inv?: InvocationId;
+  readonly line?: number;
+  readonly where?: string;
+  /** The source line concerned. */
+  readonly code?: string;
+  readonly facts: readonly (readonly [string, string])[];
+  /** Worth reading although nothing went wrong in it, so it is shown unfolded. */
+  readonly open?: boolean;
+}
+export interface StoryView { readonly title: string; readonly summary: string; readonly steps: readonly StoryStep[]; readonly notes: readonly string[] }
+/** A place in the main screen to go to. */
+export interface Target { readonly traceId: string; readonly exec: ExecutionId; readonly inv?: InvocationId }
+
 export interface Requests {
-  'state.get': { params: Record<string, never>; result: { recording: boolean; hasWorkspace: boolean } };
+  'state.get': { params: Record<string, never>; result: { recording: boolean; hasWorkspace: boolean; show?: Target; latest?: boolean } };
+  'story.open': { params: { traceId: string; exec: ExecutionId }; result: StoryView };
+  /** Open the story tab for a run. */
+  'story.show': { params: { traceId: string; exec: ExecutionId }; result: null };
+  /** Show a run, or one call in it, on the main screen. */
+  'recording.reveal': { params: Target; result: null };
   'recordings.list': { params: { all: boolean }; result: readonly RecordingRow[] };
   'recording.open': { params: { traceId: string }; result: { summary: RecordingRow; gaps: readonly string[]; executions: Page<ExecutionRow> } };
   'recording.delete': { params: { traceId: string }; result: null };
@@ -158,7 +183,8 @@ export type Notification =
   | { v: 1; event: 'recording.state'; recording: boolean }
   | { v: 1; event: 'recordings.changed' }
   /** Show the newest recording, after one finished. */
-  | { v: 1; event: 'recordings.latest' };
+  | { v: 1; event: 'recordings.latest' }
+  | { v: 1; event: 'recordings.show'; target: Target };
 
 type Check = (v: unknown) => boolean;
 const traceId: Check = (v) => typeof v === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(v);
@@ -169,6 +195,9 @@ const query: Check = (v) => typeof v === 'string' && v.length <= 200;
 
 const PARAMS: Record<Method, Record<string, Check>> = {
   'state.get': {},
+  'story.open': { traceId, exec: id },
+  'story.show': { traceId, exec: id },
+  'recording.reveal': { traceId, exec: id, inv: (v) => v === undefined || id(v) },
   'recordings.list': { all: bool },
   'recording.open': { traceId },
   'recording.delete': { traceId },

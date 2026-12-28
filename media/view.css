@@ -46,6 +46,9 @@ main { padding: 12px 16px 32px; }
 .row[aria-selected=true] * { color: inherit; }
 .row .name { overflow: hidden; text-overflow: ellipsis; flex: 0 0 auto; max-width: 75%; }
 .run .name { flex: 1 1 0; min-width: 0; }
+/* Status and time line up in columns, so failures can be found by eye. */
+.run .status { flex: none; min-width: 3ch; text-align: right; }
+.run .meta { flex: none; min-width: 6ch; text-align: right; }
 .run.failed .status { color: var(--bad); font-weight: 600; }
 .status, .meta { color: var(--muted); }
 .row .meta { overflow: hidden; text-overflow: ellipsis; font-size: .92em; flex: 0 1000 auto; min-width: 0; }
@@ -60,6 +63,8 @@ main { padding: 12px 16px 32px; }
 
 .error { border: 1px solid var(--line); border-left: 3px solid var(--bad); border-radius: 3px; padding: 8px 12px; margin-bottom: 12px; }
 .error h2 { color: var(--bad); font-family: var(--mono); overflow-wrap: anywhere; }
+.error .actions, .alone { margin: 8px 0 2px; }
+.below { display: block; margin-top: 6px; }
 .trail { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
 .trail .label { color: var(--muted); min-width: 9ch; }
 
@@ -79,7 +84,7 @@ main { padding: 12px 16px 32px; }
 .line .number { width: 5ch; flex: none; text-align: right; background: none; border: 0; padding: 0; color: var(--vscode-editorLineNumber-foreground); font-family: inherit; }
 .line code { white-space: pre-wrap; overflow-wrap: anywhere; font-family: inherit; color: var(--vscode-editor-foreground); background: none; padding: 0; tab-size: 2; }
 .notes { margin-left: 12px; }
-.note { display: inline-block; margin: 0 6px 1px 0; overflow-wrap: anywhere; padding: 0 6px; border-radius: 3px; background: var(--vscode-badge-background, rgba(127,127,127,.18)); color: var(--vscode-badge-foreground, inherit); font-size: .92em; }
+.note { display: inline-block; margin: 0 6px 2px 0; overflow-wrap: anywhere; padding: 0 6px; border-radius: 3px; background: color-mix(in srgb, var(--vscode-foreground) 7%, transparent); color: var(--muted); font-size: .92em; }
 .note.bad { background: none; color: var(--bad); font-weight: 600; }
 
 .steps { list-style: none; margin: 0; padding: 0; }

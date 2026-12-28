@@ -1,6 +1,6 @@
 {
   "name": "darrow",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "private": true,
   "description": "Record a Node.js run and investigate what happened: calls, branches, async work, database and HTTP operations, and where errors started. Local-first.",
   "engines": {

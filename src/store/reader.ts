@@ -174,6 +174,14 @@ export class FileTraceReader implements TraceReader {
       } else if (e.kind === 'diagnostic.adapter_unavailable') out.push(`${e.data.reason}.`);
       else if (e.kind === 'diagnostic.recorder_error') out.push(`Darrow had a problem while recording: ${e.data.message}.`);
     }
+    if (!this.found.size) {
+      // A file left out altogether is named above, with its reason.
+      const leftOut = new Set(this.meta.flatMap((e) => (e.kind === 'diagnostic.unsupported_construct' && e.data.line === null ? [e.data.sourceId] : [])));
+      const loaded = [...new Set(this.meta.flatMap((e) => (e.kind === 'run.source' && !leftOut.has(e.data.source.sourceId) ? [e.data.source.displayPath] : [])))];
+      out.push(loaded.length
+        ? `Darrow was watching ${loaded.slice(0, 5).join(', ')}${loaded.length > 5 ? ` and ${loaded.length - 5} more` : ''}, but no function there was called. If your program starts from another file, record that one.`
+        : 'None of your JavaScript files were loaded in a form Darrow can record.');
+    }
     if (dropped.evicted_execution) out.push(`${dropped.evicted_execution} finished execution(s) were removed to stay under the size limit (successful ones first).`);
     if (dropped.values_omitted) out.push(`${dropped.values_omitted} value(s) were not kept because an execution grew very large.`);
     if (dropped.calls_summarised) out.push(`${dropped.calls_summarised} repeated call(s) were not listed because an execution grew very large. Calls with errors are still shown.`);

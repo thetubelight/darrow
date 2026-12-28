@@ -6,9 +6,10 @@ import type { Call, ErrorTrail, Execution, Place, RequestStep, Step } from '../a
 import { timeline } from '../analysis/timeline';
 import { fileNames, reconstruct, siteLookup } from '../analysis/reconstruct';
 import type {
-  CallDetail, CallRow, ErrorView, ExecutionRow, ExecutionView, LineMark, Page, PlaceRow, RecordingRow, Request, Requests, SourceView,
+  CallDetail, StoryView, CallRow, ErrorView, ExecutionRow, ExecutionView, LineMark, Page, PlaceRow, RecordingRow, Request, Requests, SourceView,
   StageRow, StepItem, TimelineRow, Tone, TreeItem,
 } from '../core/bridge';
+import { handlerOf, story } from './story';
 import type { Site } from '../core/events';
 import { clean, cut, duration, formatValue } from '../core/format';
 import { projectId } from '../core/project';
@@ -51,6 +52,7 @@ export class Service {
   handle(request: Request): Requests[Request['method']]['result'] {
     switch (request.method) {
       case 'recordings.list': return this.list(request.params.all);
+      case 'story.open': return this.story(request.params.traceId, request.params.exec);
       case 'recording.open': return this.openRecording(request.params.traceId);
       case 'recording.delete': {
         this.forget(request.params.traceId);
@@ -314,16 +316,21 @@ export class Service {
     };
   }
 
-  private errorView(t: ErrorTrail): ErrorView {
+  private errorView(x: Execution, t: ErrorTrail): ErrorView {
     const row = (p: Place): PlaceRow => ({ ...(p.inv !== undefined && { inv: p.inv }), name: p.name ?? '', where: place(p.location) });
     const { origin } = t;
+    const handler = handlerOf(x, t.errorId);
     const words = origin?.kind === 'thrown' ? 'Thrown in' : origin?.kind === 'operation' ? `First seen in ${origin.operation ?? 'a library operation'}, called by`
       : origin?.kind === 'step' ? `Passed to Express as an error by ${origin.operation ?? 'a step'}:` : origin?.kind === 'first_seen' && origin.precision === 'line' ? 'Raised in' : 'First seen in';
     return {
       message: cut(formatValue(t.value), 300), value: t.value, ...(origin && { origin: { ...row(origin), words } }),
       passedThrough: t.passedThrough.filter((p, i, a) => p.inv !== a[i - 1]?.inv).slice(0, 100).map(row),
-      caught: t.caught.slice(0, 50).map(row), unhandled: t.unhandled,
+      caught: t.caught.slice(0, 50).map(row), unhandled: t.unhandled, ...(handler && { handler: this.handlerPlace(x, handler) }),
     };
+  }
+  private handlerPlace(x: Execution, handler: RequestStep): PlaceRow {
+    const call = handler.inv === undefined ? undefined : x.calls.get(handler.inv);
+    return { ...(call && { inv: call.inv }), name: call?.name ?? handler.name, where: place(call?.location) };
   }
   private stage(x: Execution, stage: RequestStep): StageRow {
     const error = stage.errorId === undefined ? undefined : x.errors.find((t) => t.errorId === stage.errorId)?.value;
@@ -379,9 +386,24 @@ export class Service {
       response = { status: x.response.status, by, ...(inv !== undefined && { inv }) };
     }
     return {
-      row, errors: x.errors.slice(0, 50).map((t) => this.errorView(t)), issues: x.issues, roots: page(this.tree(x, x.roots, false), undefined),
+      row, errors: x.errors.slice(0, 50).map((t) => this.errorView(x, t)), issues: x.issues, roots: page(this.tree(x, x.roots, false), undefined),
       stages: x.path.slice(0, 100).map((s) => this.stage(x, s)), ...(route !== undefined && { route }), ...(response && { response }), timeline: this.timeline(x),
     };
+  }
+
+  private story(traceId: string, exec: number): StoryView {
+    const open = this.recording(traceId);
+    const row = this.rows(open, false).find((r) => r.exec === exec);
+    if (!row) throw new Error('that run is not in the recording');
+    return story({
+      x: this.build(traceId, exec), label: row.label, failed: row.failed, finished: row.finished,
+      ...(row.httpStatus !== undefined && { status: row.httpStatus }),
+      line: (call, at) => {
+        const source = this.source(open, call);
+        // A changed file could show a line that never ran.
+        return source && !source.changed && source.path === at.path ? source.lines[at.line - source.firstLine] || undefined : undefined;
+      },
+    });
   }
 
   private search(traceId: string, exec: number, query: string, failedOnly: boolean): { matches: CallRow[]; total: number } {
