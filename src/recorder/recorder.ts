@@ -571,6 +571,8 @@ export function createRecorder(options: RecorderOptions) {
     hooks,
     integrations,
     unavailable(integration: string, reason: string): void { note('diagnostic.adapter_unavailable', { integration, reason }); },
+    /** Something that is missing from the recording, said once in plain words. */
+    gap(reason: string): void { note('diagnostic.instrumentation_gap', { reason }); },
     schemaVersion: SCHEMA_VERSION,
     /** The number the first site of the next file will get. */
     nextSiteId: (): number => sites.size,

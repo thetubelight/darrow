@@ -44,12 +44,15 @@ function start(traceDir: string, id: string, rootGiven: string): void {
 
   /** Node may load one file twice (require, then import). */
   const done = new Map<string, string | null>();
+  // Leaving a file out without a word would give an empty recording that nobody can explain.
+  let toldOutside = false;
   registerHooks({
     load(url, context, nextLoad) {
       const result = nextLoad(url, context);
       if (!url.startsWith('file:')) return result;
       const known = done.get(url);
       if (known !== undefined) return known === null ? result : { ...result, source: known };
+      let displayPath: string | undefined;
       try {
         const file = fileURLToPath(url);
         // Compare like with like: on Windows, Node's path can use short names (RUNNER~1) that the root does not.
@@ -62,8 +65,15 @@ function start(traceDir: string, id: string, rootGiven: string): void {
           done.set(url, wrapped);
           return { ...result, source: wrapped };
         }
-        if (relative.startsWith('..') || path.isAbsolute(relative) || file.startsWith(own)) return result;
-        const displayPath = relative.split(path.sep).join('/');
+        if (file.startsWith(own)) return result;
+        if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+          if (!toldOutside) {
+            toldOutside = true;
+            recorder.gap(`files outside the folder "${path.basename(root)}" are not recorded, for example ${path.basename(file)}`);
+          }
+          return result;
+        }
+        displayPath = relative.split(path.sep).join('/');
         // Node 22 reports no format for .js files when package.json has no "type" field.
         const format = result.format ?? (/\.(c|m)?js$/.test(file) ? 'ambiguous' : null);
         if (format !== 'commonjs' && format !== 'module' && format !== 'ambiguous') {
@@ -83,8 +93,9 @@ function start(traceDir: string, id: string, rootGiven: string): void {
         recorder.addFile(displayPath, rewritten.sites, rewritten.diagnostics);
         done.set(url, rewritten.code);
         return { ...result, source: rewritten.code };
-      } catch {
+      } catch (error) {
         // A file Darrow cannot handle runs unchanged.
+        if (displayPath !== undefined) recorder.addFile(displayPath, [], [{ reason: `Darrow could not prepare it (${(error as Error).message})`, line: null }]);
         done.set(url, null);
         return result;
       }

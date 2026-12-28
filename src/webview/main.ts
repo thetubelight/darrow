@@ -2,7 +2,7 @@
 // All recorded text is put on the page as text, never as markup.
 import type {
   CallDetail, CallRow, ErrorView, ExecutionRow, ExecutionView, LineMark, Method, Page, PlaceRow, RecordingRow, Requests, Response, StepItem,
-  Notification, StageRow, TimelineRow, TreeItem,
+  Notification, StageRow, Target, TimelineRow, TreeItem,
 } from '../core/bridge';
 import type { Value } from '../core/values';
 
@@ -133,11 +133,17 @@ async function openRecording(id: string, wantedExec?: number, wantedInv?: number
   const rows = opened.executions.items;
   const target = rows.find((r) => r.exec === wantedExec) ?? rows.find((r) => r.failed) ?? rows.find((r) => r.trigger === 'http_request') ?? rows[0];
   drawRuns(opened.executions, false);
-  if (target) await openExecution(target.exec, target.exec === wantedExec ? wantedInv : undefined);
+  // A wanted run may be beyond the first page of the list.
+  const open = wantedExec ?? target?.exec;
+  if (open !== undefined) await openExecution(open, open === wantedExec ? wantedInv : undefined);
   else {
     execution = undefined; exec = inv = undefined;
     fill(tree); fill(inspector, about());
-    fill(centre, h('div', { class: 'empty' }, h('h1', {}, 'Nothing was recorded'), h('p', {}, 'None of your functions ran. See “About this recording”.')));
+    fill(centre, h('div', { class: 'empty' },
+      h('h1', {}, 'Nothing was recorded'),
+      h('p', {}, 'Darrow did not see any of your functions run.'),
+      gaps.length > 0 && h('ul', {}, ...gaps.map((g) => h('li', {}, g))),
+      h('p', { class: 'hint' }, 'Record the JavaScript file that runs your code. Code started by another tool, such as npm or nodemon, is not recorded.')));
   }
 }
 async function remove(): Promise<void> {
@@ -180,7 +186,22 @@ async function openExecution(wanted: number, wantedInv?: number): Promise<void> 
   if (!view.roots.items.length) fill(tree, h('p', { class: 'hint' }, 'None of your functions ran.'));
   // The whole run first; one function's code is one click away.
   if (wantedInv !== undefined) await openCall(wantedInv);
-  else drawOverview();
+  else {
+    drawOverview();
+    await unfold(tree, 1, { left: 12 });
+  }
+}
+/** Opens the first two levels, and below them only the calls that lead to a failure. */
+async function unfold(within: Element, level: number, budget: { left: number }): Promise<void> {
+  const mine = generation;
+  for (const row of within.querySelectorAll<Toggling>(':scope > .node > .call, :scope > [role=group] > .node > .call')) {
+    if (mine !== generation || budget.left <= 0) return;
+    if (level > 2 && !row.classList.contains('bad') && !row.classList.contains('failed')) continue;
+    if (!row.hasAttribute('aria-expanded')) continue;
+    budget.left--;
+    await row.toggle?.(true);
+    await unfold(row.nextElementSibling!, level + 1, budget);
+  }
 }
 
 // ---- the whole run ----
@@ -208,11 +229,11 @@ function drawOverview(): void {
     h('div', { class: 'heading' },
       h('h1', {}, row.label, h('span', { class: `outcome ${row.failed ? 'bad' : ''}` }, row.httpStatus ? String(row.httpStatus) : row.failed ? 'failed' : row.finished ? 'ok' : row.trigger === 'main' ? 'still running' : 'did not finish')),
       h('p', { class: 'hint' }, [view.route && `Route ${view.route}`, `took ${row.time}`, `${row.calls} function call${row.calls === 1 ? '' : 's'}`].filter(Boolean).join(' · '))),
-    ...errorCards(view.errors),
+    ...failureCards(view),
     view.stages.length > 0 && h('section', {}, h('h2', {}, 'Path of the request'), requestPath(view.stages, response)),
     h('section', {}, h('h2', {}, 'Timeline'),
       view.timeline.rows.length
-        ? timelineView(view.timeline.rows, (item) => {
+        ? quietTimeline(view.timeline.rows, (item) => {
           fill(selected, h('h2', {}, 'Selected'), h('p', {}, item.label), h('p', { class: item.tone }, item.outcome), item.time !== undefined && h('p', { class: 'hint' }, `Took ${item.time}`));
           selected.hidden = false;
         })
@@ -227,6 +248,20 @@ function drawOverview(): void {
     about());
   centre.scrollTop = 0;
 }
+/** The error cards, with the way to the plain-language story on the first of them. */
+function failureCards(view: ExecutionView): HTMLElement[] {
+  const cards = errorCards(view.errors);
+  const story = explain(view);
+  if (!story) return cards;
+  if (!cards.length) return [h('div', { class: 'alone' }, story)];
+  cards[0]!.append(h('div', { class: 'actions' }, story));
+  return cards;
+}
+/** Offered only where something went wrong. */
+function explain(view: ExecutionView): HTMLElement | false {
+  if (!view.row.failed && !view.errors.length && (view.row.httpStatus ?? 0) < 400) return false;
+  return button('Explain what happened', () => { void ask('story.show', { traceId: traceId!, exec: exec! }).catch(report); }, { class: 'primary' });
+}
 /** The stages of a request, left to right, ending with the response. */
 function requestPath(stages: readonly StageRow[], response: ExecutionView['response']): HTMLElement {
   return h('ol', { class: 'stages' },
@@ -236,6 +271,18 @@ function requestPath(stages: readonly StageRow[], response: ExecutionView['respo
         h('span', { class: 'meta' }, `${s.yours ? '' : 'library '}${s.role}`),
         s.tone !== 'normal' && h('span', { class: `why ${s.tone}` }, s.outcome)))),
     !!response && h('li', { class: response.status >= 400 ? 'bad' : '' }, h('div', { class: 'stage' }, h('span', { class: 'name' }, `Response ${response.status}`))));
+}
+/** The unnamed callbacks of `new Promise` say nothing by themselves, so they are left out until asked for. */
+function quietTimeline(rows: readonly TimelineRow[], choose: (row: TimelineRow) => void): HTMLElement {
+  const noise = (r: TimelineRow, i: number) => r.label === 'Promise callback' && r.tone === 'normal' && !r.open && !(rows[i + 1] && rows[i + 1]!.depth > r.depth);
+  const kept = rows.filter((r, i) => !noise(r, i));
+  const hidden = rows.length - kept.length;
+  if (!hidden) return timelineView(rows, choose);
+  const box = h('div', {});
+  const draw = (all: boolean) => fill(box, timelineView(all ? rows : kept, choose),
+    button(all ? 'Hide short Promise callbacks' : `Show ${hidden} short Promise callback${hidden === 1 ? '' : 's'}`, () => draw(!all), { class: 'link below' }));
+  draw(false);
+  return box;
 }
 function timelineView(rows: readonly TimelineRow[], choose: (row: TimelineRow) => void): HTMLElement {
   return h('div', { class: 'timeline', role: 'list' }, ...rows.map((r) => {
@@ -369,6 +416,8 @@ async function openCall(wanted: number): Promise<void> {
   remember();
   drawCall(detail);
   await reveal(detail);
+  // In a narrow window the parts are stacked, and the code would otherwise be out of sight.
+  if (getComputedStyle(centre.parentElement!).display === 'block') centre.scrollIntoView();
 }
 const openSource = (of: number, line: number) => void ask('source.open', { traceId: traceId!, exec: exec!, inv: of, line }).catch(report);
 const link = (of: number | undefined, text: string) =>
@@ -388,7 +437,8 @@ function errorCards(errors: readonly ErrorView[]): HTMLElement[] {
     e.passedThrough.length > 1 && h('div', { class: 'trail' }, h('span', { class: 'label' }, 'Passed up'),
       h('span', {}, ...e.passedThrough.flatMap((p, i) => [i ? ' → ' : '', link(p.inv, p.name)]))),
     ...e.caught.map((c) => placeRow('Caught in', c)),
-    h('div', { class: 'hint' }, e.unhandled ? 'Not caught: this stopped the program.' : e.caught.length ? '' : 'No catch block in your code is linked to it.')));
+    e.handler && placeRow('Handled by', e.handler),
+    h('div', { class: 'hint' }, e.unhandled ? 'Not caught: this stopped the program.' : e.caught.length || e.handler ? '' : 'No catch block in your code is linked to it.')));
 }
 
 function drawCall(detail: CallDetail): void {
@@ -442,11 +492,11 @@ function drawCall(detail: CallDetail): void {
 
   fill(centre,
     tabs(),
-    ...errorCards(execution!.errors),
     h('div', { class: 'heading' },
       h('div', { class: 'path' }, ...detail.path.flatMap((p) => [link(p.inv, p.name), h('span', { class: 'meta' }, '›')])),
       h('h1', {}, call.name, call.role !== undefined && h('span', { class: 'tag' }, call.role), h('span', { class: `outcome ${call.tone}` }, call.outcome)),
       source && button(`${source.path}:${source.functionLine} · Open in editor`, () => openSource(call.inv, source.functionLine), { class: 'link' })),
+    ...failureCards(execution!),
     source?.changed && h('p', { class: 'warning' }, 'This file has changed since it was recorded, so line notes may not match the code shown.'),
     source?.from === 'recorded' && h('p', { class: 'warning' }, 'The file could not be opened, so only the lines kept in the recording are shown.'),
     code,
@@ -530,8 +580,16 @@ function setRecording(on: boolean): void {
   recordButton.textContent = on ? 'Stop recording' : 'Record';
   recordButton.classList.toggle('on', on);
 }
+async function go(target: Target): Promise<void> {
+  // It may belong to another folder than the one open. A new page has no list yet, so ask for it.
+  const here = await ask('recordings.list', { all: allProjects.checked });
+  if (!here.some((r) => r.traceId === target.traceId)) allProjects.checked = true;
+  ({ traceId, exec, inv } = target);
+  await load(target.traceId);
+}
 async function notified(message: Notification): Promise<void> {
   if (message.event === 'recording.state') setRecording(message.recording);
+  else if (message.event === 'recordings.show') await go(message.target);
   else await load(message.event === 'recordings.latest' ? undefined : traceId);
 }
 recordingSelect.addEventListener('change', () => void openRecording(recordingSelect.value).catch(report));
@@ -539,5 +597,8 @@ allProjects.addEventListener('change', () => void load(traceId));
 
 const saved = vscode.getState();
 traceId = saved?.traceId; exec = saved?.exec; inv = saved?.inv;
-void ask('state.get', {}).then((s) => setRecording(s.recording), report);
-void load(saved?.traceId);
+void ask('state.get', {}).then(async (s) => {
+  setRecording(s.recording);
+  if (s.show) await go(s.show);
+  else await load(s.latest ? undefined : saved?.traceId);
+}).catch(report);

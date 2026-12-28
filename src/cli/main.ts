@@ -35,7 +35,7 @@ const version = (): string => (JSON.parse(fs.readFileSync(path.resolve(__dirname
 function newTraceId(): string {
   const d = new Date();
   const two = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}-${crypto.randomBytes(2).toString('hex')}`;
+  return `${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}-${two(d.getHours())}${two(d.getMinutes())}${two(d.getSeconds())}${String(d.getMilliseconds()).padStart(3, '0')}-${crypto.randomBytes(2).toString('hex')}`;
 }
 
 /** The last part of a file, enough to find the newest events. */
@@ -110,7 +110,10 @@ function run(argv: string[]): void {
       if (!fs.existsSync(dir)) process.stderr.write('darrow: nothing was recorded\n');
       else {
         const summary = new FileTraceStore().read(id).summaryNow();
-        const none = summary.executions === 0 ? `\ndarrow: none of your functions were seen. "darrow show" lists anything that could not be recorded. Also check that your code is inside ${root}; if not, use --root.` : '';
+        // Said here, where it is first noticed, with what is needed to find out why.
+        const none = summary.executions === 0
+          ? [`none of your functions were seen.`, ...summary.gaps, `Script: ${path.resolve(script)}`, `Folder recorded: ${root}`, `Node ${process.version} on ${process.platform}`].map((line) => `\ndarrow: ${line}`).join('')
+          : '';
         const failed = summary.failedExecutions ? `, ${summary.failedExecutions} failed` : '';
         process.stderr.write(`darrow: saved recording ${id}${failed}. To see it: ${process.env['DARROW_HOST'] === 'vscode' ? 'run "Darrow: Open"' : 'darrow show'}${none}\n`);
         const unused = new FileTraceStore().read(id).unusedHideNames();

@@ -60,6 +60,7 @@ Exit: developer can investigate a fixture failure entirely inside VS Code.
 - JWT and bcrypt boundaries.
 - Validation adapter.
 - fetch/Axios operation boundary.
+- Redis operation boundary.
 - Cloudinary-style storage operation boundary.
 - Privacy and compatibility tests for each adapter.
 
@@ -78,7 +79,7 @@ Exit: representative backend fixture gives a coherent end-to-end execution histo
 Exit: no paid service is required to install, build, record or inspect.
 
 ## Later, not MVP
-- Fastify/NestJS, Prisma/PostgreSQL, Redis, S3, Socket.IO, BullMQ.
+- Fastify/NestJS, Prisma/PostgreSQL, S3, Socket.IO, BullMQ.
 - TypeScript support expansion.
 - Worker-thread support.
 - CLI-first standalone use.
@@ -86,6 +87,5 @@ Exit: no paid service is required to install, build, record or inspect.
 - Standalone desktop host if demand justifies it.
 - Optional import/export standards.
 
-## Phase discipline
-
-Do not skip Phase 0 to start polishing UI. Do not build all integrations before the event model and adapter contract work. Do not add future features to MVP without revisiting scope.
+## Status
+- Phase 6 milestone achieved, working on expanding framework and ecosystem support.

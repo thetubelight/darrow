@@ -6,10 +6,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Worker } from 'node:worker_threads';
 import * as vscode from 'vscode';
-import { parseRequest, type Notification, type Request, type Response } from '../core/bridge';
+import { parseRequest, type Notification, type Request, type Response, type Target } from '../core/bridge';
 import type { Done, Job } from './worker';
 
 const VIEW = 'darrow.investigation';
+const STORY = 'darrow.story';
 const TASK = 'Darrow recording';
 
 class Reader {
@@ -50,6 +51,10 @@ export function activate(context: vscode.ExtensionContext): void {
   const reader = new Reader(folders);
   let panel: vscode.WebviewPanel | undefined;
   let running: vscode.TaskExecution | undefined;
+  let storyPanel: vscode.WebviewPanel | undefined;
+  // A hidden tab has no page, and messages sent to it are lost. What it should show waits here until the page asks.
+  let pendingShow: Target | undefined;
+  let pendingLatest = false;
 
   const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100);
   context.subscriptions.push(status, { dispose: () => reader.stop() });
@@ -121,8 +126,9 @@ export function activate(context: vscode.ExtensionContext): void {
     if (event.execution.task.definition.type !== 'darrow') return;
     running = undefined;
     showState();
-    notify({ v: 1, event: 'recordings.latest' });
-    if (!panel) {
+    if (panel?.visible) notify({ v: 1, event: 'recordings.latest' });
+    else {
+      pendingLatest = !!panel;
       void vscode.window.showInformationMessage('Darrow saved the recording.', 'Open it').then((choice) => { if (choice) show(); });
     }
   }));
@@ -131,7 +137,20 @@ export function activate(context: vscode.ExtensionContext): void {
     const ok = (result: unknown): Response => ({ v: 1, id: request.id, ok: true, result: result as never });
     const failed = (error: string): Response => ({ v: 1, id: request.id, ok: false, error });
     switch (request.method) {
-      case 'state.get': return ok({ recording: !!running, hasWorkspace: folders().length > 0 });
+      case 'state.get': {
+        const show = pendingShow;
+        const latest = pendingLatest;
+        pendingShow = undefined;
+        pendingLatest = false;
+        return ok({ recording: !!running, hasWorkspace: folders().length > 0, ...(show && { show }), ...(latest && { latest }) });
+      }
+      case 'story.show': showStory(request.params); return ok(null);
+      case 'recording.reveal': {
+        if (panel?.visible) notify({ v: 1, event: 'recordings.show', target: request.params });
+        else pendingShow = request.params;
+        show();
+        return ok(null);
+      }
       case 'recording.start': await record(); return ok(null);
       case 'recording.stop': stop(); return ok(null);
       case 'source.open': {
@@ -154,18 +173,20 @@ export function activate(context: vscode.ExtensionContext): void {
     return done.ok ? ok(done.result) : failed(done.error);
   }
 
-  function attach(view: vscode.WebviewPanel): void {
-    panel = view;
+  function render(view: vscode.WebviewPanel, entry: string, styles: readonly string[], data = ''): void {
     const media = vscode.Uri.joinPath(context.extensionUri, 'media');
     const code = vscode.Uri.joinPath(context.extensionUri, 'dist', 'web');
     view.webview.options = { enableScripts: true, localResourceRoots: [media, code] };
     const nonce = randomBytes(16).toString('base64');
-    const css = view.webview.asWebviewUri(vscode.Uri.joinPath(media, 'view.css'));
-    const script = view.webview.asWebviewUri(vscode.Uri.joinPath(code, 'webview', 'main.js'));
+    const links = styles.map((name) => `<link rel="stylesheet" href="${view.webview.asWebviewUri(vscode.Uri.joinPath(media, name))}">`).join('');
+    const script = view.webview.asWebviewUri(vscode.Uri.joinPath(code, 'webview', entry));
     view.webview.html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${view.webview.cspSource}; script-src 'nonce-${nonce}';">
-<meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="${css}"><title>Darrow</title></head>
-<body><div id="app"></div><script type="module" nonce="${nonce}" src="${script}"></script></body></html>`;
+<meta name="viewport" content="width=device-width, initial-scale=1">${links}<title>Darrow</title></head>
+<body><div id="app"${data}></div><script type="module" nonce="${nonce}" src="${script}"></script></body></html>`;
+  }
+
+  function listen(view: vscode.WebviewPanel): void {
     view.webview.onDidReceiveMessage(async (message: unknown) => {
       const request = parseRequest(message);
       if (!request) return;
@@ -177,7 +198,34 @@ export function activate(context: vscode.ExtensionContext): void {
       }
       void view.webview.postMessage(response);
     });
-    view.onDidDispose(() => { if (panel === view) panel = undefined; });
+  }
+
+  function attach(view: vscode.WebviewPanel): void {
+    panel = view;
+    render(view, 'main.js', ['view.css']);
+    listen(view);
+    view.onDidDispose(() => {
+      if (panel !== view) return;
+      panel = undefined;
+      pendingShow = undefined;
+      pendingLatest = false;
+    });
+  }
+
+  /** Without a run (a tab restored after a restart), the page remembers its own. */
+  function attachStory(view: vscode.WebviewPanel, run?: Target): void {
+    if (storyPanel !== view) {
+      storyPanel = view;
+      listen(view);
+      view.onDidDispose(() => { if (storyPanel === view) storyPanel = undefined; });
+    }
+    // Both values passed the bridge's checks: an id of letters, digits, _ or -, and a number.
+    render(view, 'story.js', ['view.css', 'story.css'], run ? ` data-trace="${run.traceId}" data-exec="${run.exec}"` : '');
+  }
+  function showStory(run: Target): void {
+    const view = storyPanel ?? vscode.window.createWebviewPanel(STORY, 'Darrow: what happened', vscode.ViewColumn.Active);
+    attachStory(view, run);
+    view.reveal();
   }
 
   function show(): void {
@@ -191,6 +239,7 @@ export function activate(context: vscode.ExtensionContext): void {
   command('darrow.open', show);
   command('darrow.record', record);
   command('darrow.stop', stop);
+  context.subscriptions.push(vscode.window.registerWebviewPanelSerializer(STORY, { deserializeWebviewPanel: async (view) => attachStory(view) }));
   context.subscriptions.push(vscode.window.registerWebviewPanelSerializer(VIEW, { deserializeWebviewPanel: async (view) => attach(view) }));
   context.subscriptions.push(vscode.workspace.onDidChangeWorkspaceFolders(() => { reader.stop(); notify({ v: 1, event: 'recordings.changed' }); }));
   showState();

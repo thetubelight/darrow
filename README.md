@@ -6,6 +6,13 @@ where an error started.
 
 Everything stays on your computer. No account, no telemetry, no uploads.
 
+### Get the failure explained in plain words
+
+On a failed request or run, press **Explain what happened** to read it as a short story, from the start to the failure.
+It says what was recorded, not why it happened.
+
+![A failed request told step by step](docs/images/failure-story.png)
+
 ![Code with recorded values and decisions](docs/images/code-view.png)
 
 ### Follow an error to where it started
@@ -71,20 +78,13 @@ A secret under a name that neither list matches **is saved**, so treat recording
 The repository has two sample backends: [examples/shop](examples/shop/) (no packages needed) and
 [examples/store-api](examples/store-api/).
 
-## Command line
+## Setup
 
-The same recorder works without VS Code. From a clone of the repository:
+Complete step by step guide to setup is available in [SETUP.md](docs/SETUP.md)
 
-```
-npm install
-npm link
-cd <your project>
-darrow run server.js      # use your program, then press Ctrl+C
-darrow show               # what happened
-darrow show 3             # one request or run in detail
-```
+## Contributing
 
-`darrow help` lists the rest.
+See [CONTRIBUTING.md](CONTRIBUTING.md) before sending a change.
 
 ## License
 
