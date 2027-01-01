@@ -2,7 +2,7 @@
  * Canonical event model, schema version 1. See docs/EVENT_SCHEMA_V1.md.
  *
  * `StoredEvent` is what a segment file holds. Fields shared by a whole trace (schema version, trace id)
- * live once in the segment header; `eventId` is derived from `seq`.
+ * live once in the segment header.
  */
 import type { Value } from './values';
 
@@ -99,9 +99,6 @@ export type StoredEvent =
 
 export type EventKind = StoredEvent['kind'];
 export type EventOf<K extends EventKind> = Extract<StoredEvent, { kind: K }>;
-
-export const eventId = (traceId: string, seq: number): string => `${traceId}:${seq}`;
-export const categoryOf = (kind: EventKind): string => kind.slice(0, kind.indexOf('.'));
 
 /** First line of every segment file. */
 export interface SegmentHeader {

@@ -53,6 +53,7 @@ steps and operations. Tested versions and limits are listed in [docs/integration
 ## Privacy and secrets
 
 Values with names such as `password` or `token`, and common key formats, are hidden before anything is saved.
+A number or yes/no value under a token count name such as `maxTokens` is kept, so it can be debugged.
 For names Darrow cannot guess, add a `.darrowhide` file to your project, one name per line:
 
 ```

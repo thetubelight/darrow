@@ -42,7 +42,8 @@ Never persist raw values and redact only at display time.
 ## 4. Default sensitive exclusions
 
 - Passwords and password inputs.
-- JWT/access/refresh tokens.
+- JWT/access/refresh tokens. Exception: a number or yes/no value under a token count name (`maxTokens`,
+  `token_count`) is kept; text under the same name is still hidden.
 - API keys, secrets and private keys.
 - Authorization and proxy-authorization headers.
 - Cookies and set-cookie values.

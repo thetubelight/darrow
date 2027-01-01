@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1
+
+- Fixed: token counts such as `maxTokens` and `token_count` were hidden as secrets. Numbers and yes/no values
+  under these names are now shown; text under them is still hidden.
+- A recording that ends above its size limit now says so, in the terminal and in the Darrow tab.
+- Internal cleanup and updated documents.
+
 ## 0.2.0
 
 - **Explain what happened:** a plain-language, step-by-step story of a failed run or request, with links to the code

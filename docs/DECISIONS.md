@@ -20,7 +20,7 @@
 | Library integrations | One operation-event boundary; Redis first (ADR 0016) | Accepted direction |
 | User-defined secret names | `.darrowhide` (ADR 0017) | Accepted |
 | UI framework | TypeScript; React candidate | Provisional |
-| Instrumentation mechanism | AST/hooks comparison required | Deferred |
-| Exact Node minimum | Choose after spike | Deferred |
-| Exact event schema | Freeze after spike | Deferred |
-| Licence | Choose before public release after project-owner approval | Deferred |
+| Instrumentation mechanism | `module.registerHooks()` with insertion-only rewriting (ADR 0012) | Implemented |
+| Exact Node minimum | 22.15 | Implemented |
+| Exact event schema | Version 1 (EVENT_SCHEMA_V1.md) | Implemented |
+| Licence | MIT | Implemented |

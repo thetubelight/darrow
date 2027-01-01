@@ -1,6 +1,6 @@
 # Product specification
 
-Status: **Product direction approved; implementation not started.**
+Status: **Product direction approved; MVP implemented (see CHANGELOG.md). This document records the intended scope.**
 
 ## 1. Product definition
 

@@ -15,7 +15,7 @@ A recording is a numbered list of facts in the order they happened.
 ## On disk
 JSON lines. The first line of each segment is a header with the schema version and trace id; each later line
 is one event: `seq`, `t` (monotonic nanoseconds), `exec`, `kind`, `data`, plus `inv` and `site` inside functions.
-`eventId` is `traceId:seq` and the category is the part of `kind` before the first dot.
+An event is identified by `traceId` and `seq`, and the category is the part of `kind` before the first dot.
 
 Causal links are not stored: the query layer derives them from `parent`, await sites and error ids (Phase 3).
 
