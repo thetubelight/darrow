@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { DEFAULT_BUDGET } from '../core/retention';
 import { ADAPTERS } from '../integrations';
 import { HIDE_FILE, loadHideRules } from '../recorder/rules';
 import { META, SEGMENT, traceRoot } from '../store/layout';
@@ -46,6 +47,12 @@ function tail(file: string): string {
   try { fs.readSync(fd, buffer, 0, buffer.length, size - buffer.length); } finally { fs.closeSync(fd); }
   return buffer.toString('utf8');
 }
+const traceFiles = (dir: string): string[] => fs.readdirSync(dir).filter((n) => n === META || SEGMENT.test(n)).map((n) => path.join(dir, n));
+const lastSeq = (dir: string): number => {
+  let seq = 0;
+  for (const file of traceFiles(dir)) for (const match of tail(file).matchAll(/"seq":(\d+)/g)) seq = Math.max(seq, Number(match[1]));
+  return seq;
+};
 /**
  * A program stopped by Ctrl+C, a signal or a crash cannot write its own end marker. The parent does it,
  * which avoids installing signal handlers inside the application (that would change how it stops).
@@ -53,14 +60,23 @@ function tail(file: string): string {
 function seal(dir: string, exitCode: number | null, signal: string | null): void {
   const meta = path.join(dir, META);
   if (!fs.existsSync(meta) || tail(meta).includes('"kind":"run.end"')) return;
-  let seq = 0;
-  for (const name of fs.readdirSync(dir)) {
-    if (name !== META && !SEGMENT.test(name)) continue;
-    for (const match of tail(path.join(dir, name)).matchAll(/"seq":(\d+)/g)) seq = Math.max(seq, Number(match[1]));
-  }
+  const seq = lastSeq(dir);
   // The leading newline closes a line that was cut off mid-write.
   const cutOff = !tail(meta).endsWith('\n');
   fs.appendFileSync(meta, (cutOff ? '\n' : '') + JSON.stringify({ seq: seq + 1, t: String(process.hrtime.bigint()), exec: 0, kind: 'run.end', data: { status: 'partial', exitCode, signal } }) + '\n');
+}
+
+/**
+ * Running work is never cut off (ADR 0011), so a recording can end larger than asked. Say so, in the
+ * terminal and in the recording itself, so that `show` and the Darrow tab say it too.
+ */
+function noteOversize(dir: string, limitBytes: number): void {
+  const bytes = traceFiles(dir).reduce((sum, file) => sum + fs.statSync(file).size, 0);
+  if (bytes <= limitBytes) return;
+  const mb = (n: number) => (n / 1024 / 1024).toFixed(1);
+  const reason = `this recording takes ${mb(bytes)} MB, more than its limit of ${mb(limitBytes)} MB, because work that was still running is not cut off`;
+  fs.appendFileSync(path.join(dir, META), JSON.stringify({ seq: lastSeq(dir) + 1, t: String(process.hrtime.bigint()), exec: 0, kind: 'diagnostic.instrumentation_gap', data: { reason } }) + '\n');
+  process.stderr.write(`darrow: ${reason}\n`);
 }
 
 function run(argv: string[]): void {
@@ -109,6 +125,7 @@ function run(argv: string[]): void {
       seal(dir, code, signal);
       if (!fs.existsSync(dir)) process.stderr.write('darrow: nothing was recorded\n');
       else {
+        noteOversize(dir, maxMb ? Math.floor(Number(maxMb) * 1024 * 1024) : DEFAULT_BUDGET.maxBytes);
         const summary = new FileTraceStore().read(id).summaryNow();
         // Said here, where it is first noticed, with what is needed to find out why.
         const none = summary.executions === 0

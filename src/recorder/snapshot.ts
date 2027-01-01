@@ -6,6 +6,17 @@ import type { Value, ValueType } from '../core/values';
 import type { HideRules } from './rules';
 
 export const SENSITIVE_KEY = /pass(word|wd|phrase)?$|password|passwd|^pwd$|^pw$|secret|token|jwt|authorization|cookie|api[-_]?key|private[-_]?key|credential|connection[-_]?string|signature|signed[-_]?url|session[-_]?id|^otp$|^pin$|^ssn$|(^|[a-z_])hash$/i;
+/**
+ * `maxTokens` or `token_count` is how much, not a secret, so a number or yes/no under such a name is kept.
+ * Text is still hidden, and so is a name that is sensitive without the word "token".
+ */
+const COUNT_WORD = /^(max|min|num|total|count|limit|length|budget|usage|used|remaining|index)$/;
+const WORD_BREAK = /[_\-.$\s]+|(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])/;
+function countsTokens(name: string): boolean {
+  if (SENSITIVE_KEY.test(name.replace(/tokens?/gi, ''))) return false;
+  const words = name.split(WORD_BREAK).map((word) => word.toLowerCase());
+  return words.some((w) => w === 'tokens' || w === 'maxtokens') || (words.includes('token') && words.some((w) => COUNT_WORD.test(w)));
+}
 const OMITTED_KEY = /^(headers|rawheaders|env)$/i;
 const SECRET_VALUE = [
   /eyJ[\w-]{4,}\.[\w-]{4,}\.[\w-]*/,
@@ -40,13 +51,13 @@ const captured = (type: ValueType, scalar?: string | number | boolean): Value =>
 let userRules: HideRules | null = null;
 export function setHideRules(rules: HideRules): void { userRules = rules; nameCache.clear(); }
 /** 'user' names come from .darrowhide and hide every kind of value. */
-type Sensitivity = 'no' | 'built_in' | 'user';
+type Sensitivity = 'no' | 'built_in' | 'token_count' | 'user';
 // Property and parameter names repeat constantly, so each one is classified once.
 const nameCache = new Map<string, Sensitivity>();
 export function sensitivity(name: string): Sensitivity {
   let known = nameCache.get(name);
   if (known === undefined) {
-    known = userRules?.matches(name) ? 'user' : SENSITIVE_KEY.test(name) ? 'built_in' : 'no';
+    known = userRules?.matches(name) ? 'user' : !SENSITIVE_KEY.test(name) ? 'no' : countsTokens(name) ? 'token_count' : 'built_in';
     if (nameCache.size < 5000) nameCache.set(name, known);
   }
   return known;
@@ -55,7 +66,9 @@ export function sensitivity(name: string): Sensitivity {
 export function hides(level: Sensitivity, value: unknown): boolean {
   if (level === 'no' || value === null || value === undefined) return false;
   // A yes/no answer such as `hasPassword` is not itself a secret, unless the user says so.
-  return level === 'user' || typeof value !== 'boolean';
+  if (level === 'user') return true;
+  if (level === 'token_count' && (typeof value === 'number' || typeof value === 'bigint')) return false;
+  return typeof value !== 'boolean';
 }
 
 /**

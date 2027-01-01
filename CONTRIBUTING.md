@@ -2,7 +2,7 @@
 
 ## Setup
 
-Refer to (SETUP.md)[docs/SETUP.md].
+Refer to [SETUP.md](docs/SETUP.md).
 
 MongoDB tests need `mongod` on your `PATH`, or its location set in `DARROW_TEST_MONGOD`.
 

@@ -246,3 +246,41 @@ test('work continued from the request body events stays with its request', () =>
     assert.strictEqual(`POST /${mine[0]!.data.args[0]![1].scalar}`, request.label);
   }
 });
+
+test('token counts stay visible, while tokens and anything else secret stay hidden', () => {
+  const tmp = project({
+    't.js': `
+      function getTokenCount() { return 812; }
+      function ask(maxTokens, tokenCount, prompt_tokens, MAX_TOKENS, totalTokenUsage) { return maxTokens; }
+      function keys(token, resetToken, adminToken, secretTokenCount, apiKeyTokens) { return 1; }
+      function text(maxTokens, refreshTokens) { return 2; }
+      getTokenCount();
+      ask(4096, 17, 33, 2048, 99);
+      keys(100001, 100002, 100003, 100004, 100005);
+      text('CANARY-max-1', ['CANARY-refresh-2']);
+      console.log(JSON.stringify({ usage: { completion_tokens: 55, accessToken: 'CANARY-access-3' } }) && 'ok');`,
+  });
+  const t = record('t.js', tmp);
+  assert.strictEqual(t.res.stdout, 'ok\n', t.res.stderr);
+  const args = Object.fromEntries(t.of('function.enter').flatMap((e) => e.data.args).map(([name, v]) => [name, v.status === 'redacted' ? 'hidden' : v.scalar]));
+  for (const [name, value] of Object.entries({ tokenCount: 17, prompt_tokens: 33, MAX_TOKENS: 2048, totalTokenUsage: 99 })) assert.strictEqual(args[name], value, name);
+  for (const name of ['token', 'resetToken', 'adminToken', 'secretTokenCount', 'apiKeyTokens', 'refreshTokens', 'maxTokens']) assert.strictEqual(args[name], 'hidden', `${name} (last call)`);
+  const first = t.of('function.enter').find((e) => t.name(e) === 'ask')!.data.args[0]![1];
+  assert.strictEqual(first.scalar, 4096);
+  assert.strictEqual(t.of('function.exit').find((e) => t.name(e) === 'getTokenCount')!.data.value!.scalar, 812);
+  assert.ok(!JSON.stringify(t.events.filter((e) => e.kind !== 'run.source')).includes('CANARY'));
+});
+
+test('a recording that ends above its size limit says so', () => {
+  const tmp = project({ 'big.js': `
+    function f(s) { return s.length; }
+    async function main() { let n = 0; for (let i = 0; i < 400; i++) n += f('x'.repeat(150) + i); return n; }
+    main();` });
+  const home = temp();
+  const over = node([cli, 'run', '--max-mb', '0.02', 'big.js'], tmp, { DARROW_HOME: home });
+  assert.strictEqual(over.status, 0, over.stderr);
+  assert.match(over.stderr, /more than its limit of 0\.0 MB/);
+  assert.match(node([cli, 'show'], tmp, { DARROW_HOME: home }).stdout, /more than its limit/);
+  const within = node([cli, 'run', 'big.js'], tmp, { DARROW_HOME: temp() });
+  assert.doesNotMatch(within.stderr, /more than its limit/);
+});

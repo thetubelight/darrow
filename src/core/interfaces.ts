@@ -2,13 +2,6 @@
 import type { ExecutionId, ExecutionTrigger, InvocationId, Site, SourceFile, StoredEvent } from './events';
 import type { RecordingState } from './lifecycle';
 
-/** Instrumented code → recorder. `append` must never throw into the application. */
-export interface EventSink {
-  append(event: StoredEvent): void;
-  flush(): void;
-  close(end: { status: 'completed' | 'partial' | 'failed'; exitCode: number | null; signal: string | null }): void;
-}
-
 export interface RecordingSummary {
   readonly traceId: string;
   readonly state: RecordingState;
@@ -61,21 +54,4 @@ export interface TraceReader {
   /** Every event of one call, in order. */
   events(exec: ExecutionId, inv: InvocationId, cursor?: string): Promise<Page<StoredEvent>>;
   close(): Promise<void>;
-}
-
-export interface LaunchRequest {
-  readonly entryFile: string;
-  readonly args: readonly string[];
-  readonly cwd: string;
-  readonly workspaceRoot: string;
-  readonly profile: 'default' | 'deep';
-}
-export interface RunningRecording {
-  readonly traceId: string;
-  state(): RecordingState;
-  onState(listener: (state: RecordingState) => void): void;
-  stop(): Promise<void>;
-}
-export interface Launcher {
-  start(request: LaunchRequest): Promise<RunningRecording>;
 }
